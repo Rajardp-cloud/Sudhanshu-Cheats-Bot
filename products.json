@@ -1,0 +1,20 @@
+[
+  {
+    "id": "mod_apk",
+    "name": "Mod APK",
+    "price": 299,
+    "description": "Mod APK access package. Payment verify hone ke turant baad delivery mil jayegi.",
+    "delivery_type": "text",
+    "delivery_content": "Thank you for purchasing Mod APK!\n\nYahan apna actual download link ya access details `products.json` me update karein.",
+    "active": true
+  },
+  {
+    "id": "course",
+    "name": "Course",
+    "price": 1999,
+    "description": "Complete Course access. Payment verify hone ke turant baad course link/access milega.",
+    "delivery_type": "text",
+    "delivery_content": "Thank you for purchasing the Course!\n\nYahan apna actual course link ya channel invite link `products.json` me update karein.",
+    "active": true
+  }
+]

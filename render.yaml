@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: telegram-qr-payment-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: STORE_NAME
+        value: SUDHANSHU CHEATS
