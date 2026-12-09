@@ -128,6 +128,9 @@ def _admin_panel_keyboard(maintenance_on: bool) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text=maint_label, callback_data="adm_maint_menu"),
                 InlineKeyboardButton(text="📋 Products", callback_data="adm_products"),
             ],
+            [
+                InlineKeyboardButton(text="📜 Command Sheet", callback_data="adm_commands"),
+            ],
         ]
     )
 
@@ -208,6 +211,7 @@ def create_router(settings: Settings, db: Database) -> Router:
             f"• Bank Tx Logged: <b>{stats['tx_count']}</b>\n"
             f"• Total Verified Revenue: <b>{format_inr(stats['revenue'])}</b>\n\n"
             "<b>Admin Commands:</b>\n"
+            "• <code>/commands</code> — Full Admin Command Sheet dekhein\n"
             "• <code>/send</code> — File upload karke approved Order ID(s) ko bhejein\n"
             "• <code>/approved</code> — Approved Order IDs ki list dekhein\n"
             "• <code>/approve &lt;ORDER_ID&gt;</code> — Order manually approve karein\n"
@@ -309,6 +313,43 @@ def create_router(settings: Settings, db: Database) -> Router:
             parts.append("\n⚠️ <b>Skipped (Sirf Approved Orders ko hi send hota hai):</b>\n" + "\n".join(skipped_lines))
         return "\n".join(parts)
 
+    def _build_admin_command_sheet_text() -> str:
+        return (
+            f"📜 <b>{html.escape(settings.store_name)} — Admin Command Sheet</b>\n"
+            "<i>(Yeh commands sirf Admin ko show hote hain)</i>\n\n"
+            "<b>🛠 Panel &amp; Orders:</b>\n"
+            "• <code>/admin</code> — Admin Panel, stats aur quick buttons kholein\n"
+            "• <code>/approved</code> — Approved (verified) Order IDs ki list dekhein\n"
+            "• <code>/approve ORD-XXXXXX</code> — Kisi pending order ko manually approve karein\n"
+            "• <code>/products</code> — Active products aur prices dekhein\n\n"
+            "<b>📤 File Upload &amp; Delivery:</b>\n"
+            "• <code>/send</code> — File/text upload karke ek ya multiple approved Order IDs ko bhejein\n"
+            "• <code>/send ORD-111 ORD-222</code> — Direct Order IDs select karke file bhejein\n\n"
+            "<b>💳 Bank / Payment:</b>\n"
+            "• <code>/addtx 199 412345678901</code> — Bank UTR manually log &amp; auto-match karein\n\n"
+            "<b>🚧 Server Maintenance:</b>\n"
+            "• <code>/maintenance</code> — Maintenance status aur buttons kholein\n"
+            "• <code>/maintenance on</code> / <code>/maintenance off</code> — ON ya OFF karein\n"
+            "• <code>/maintenance on &lt;message&gt;</code> — Custom message ke saath ON karein\n"
+            "• <code>/maintenance msg &lt;message&gt;</code> — Maintenance message update karein\n\n"
+            "<b>👤 General:</b>\n"
+            "• <code>/start</code> | <code>/menu</code> | <code>/orders</code> | <code>/cancel</code>"
+        )
+
+    def _build_user_help_text() -> str:
+        return (
+            f"ℹ️ <b>{html.escape(settings.store_name)} — User Commands &amp; Guide</b>\n\n"
+            "• <code>/start</code> — Store menu kholein aur package select karein\n"
+            "• <code>/menu</code> — Products list dubara dekhein\n"
+            "• <code>/orders</code> — Apne recent orders aur unka status check karein\n"
+            "• <code>/help</code> — Guide aur commands dekhein\n"
+            "• <code>/cancel</code> — Ongoing step cancel karein\n\n"
+            "<b>Payment Steps:</b>\n"
+            "1. Package select karein aur QR par exact amount pay karein.\n"
+            "2. <b>✅ I Have Paid (Submit UTR)</b> par click karke 12-digit UTR bhejein.\n"
+            "3. Payment approve hone ke baad aapko aapke Order ID par delivery mil jayegi."
+        )
+
     # ---------------- Common & User Commands ----------------
 
     @router.message(Command("cancel"))
@@ -332,6 +373,41 @@ def create_router(settings: Settings, db: Database) -> Router:
             reply_markup=_main_menu_keyboard(settings),
             parse_mode="HTML",
         )
+
+    @router.message(Command("menu"))
+    async def cmd_menu(message: Message, state: FSMContext) -> None:
+        await state.clear()
+        await message.answer(
+            f"🏠 <b>{html.escape(settings.store_name)} — Store Menu</b>\nApna option chunein:",
+            reply_markup=_main_menu_keyboard(settings),
+            parse_mode="HTML",
+        )
+
+    @router.message(Command("orders"))
+    async def cmd_orders(message: Message) -> None:
+        orders = db.list_user_orders(message.from_user.id, limit=8)
+        if not orders:
+            await message.answer("📦 Abhi aapka koi order nahi hai. Naya order karne ke liye /start dabayein.")
+            return
+        lines = ["📦 <b>Your Recent Orders:</b>\n"]
+        for o in orders:
+            status_label = "approved (verified)" if o.status == "verified" else o.status
+            lines.append(
+                f"• <code>{o.order_id}</code> — {html.escape(o.product_name)} "
+                f"({format_inr(o.amount)}) → <b>{html.escape(status_label)}</b>"
+            )
+        await message.answer("\n".join(lines), parse_mode="HTML")
+
+    @router.message(Command("help"))
+    async def cmd_help(message: Message) -> None:
+        await message.answer(_build_user_help_text(), parse_mode="HTML")
+
+    @router.message(Command("commands"))
+    async def cmd_commands(message: Message) -> None:
+        if message.from_user and message.from_user.id in settings.admin_ids:
+            await message.answer(_build_admin_command_sheet_text(), parse_mode="HTML")
+        else:
+            await message.answer(_build_user_help_text(), parse_mode="HTML")
 
     @router.callback_query(F.data == "back_menu")
     async def cb_back_menu(callback: CallbackQuery, state: FSMContext) -> None:
@@ -459,6 +535,11 @@ def create_router(settings: Settings, db: Database) -> Router:
         await state.clear()
         text, maint_on = _build_admin_panel_text()
         await callback.message.answer(text, reply_markup=_admin_panel_keyboard(maint_on), parse_mode="HTML")
+        await callback.answer()
+
+    @router.callback_query(F.data == "adm_commands", F.from_user.id.in_(settings.admin_ids))
+    async def cb_admin_commands(callback: CallbackQuery) -> None:
+        await callback.message.answer(_build_admin_command_sheet_text(), parse_mode="HTML")
         await callback.answer()
 
     @router.message(Command("products"), F.from_user.id.in_(settings.admin_ids))

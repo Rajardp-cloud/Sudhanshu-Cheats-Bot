@@ -6,7 +6,13 @@ import logging
 from aiohttp import web
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeAllPrivateChats,
+    BotCommandScopeChat,
+    BotCommandScopeDefault,
+    MenuButtonCommands,
+)
 
 from bot import create_router
 from config import Settings, load_settings
@@ -21,33 +27,46 @@ logger = logging.getLogger(__name__)
 
 
 async def _configure_bot_commands(bot: Bot, settings: Settings) -> None:
-    """Keep admin commands hidden from normal users and visible only in admin chats."""
+    """Keep separate Menu command lists for normal users vs admins."""
     user_commands = [
-        BotCommand(command="start", description="Open store menu & buy"),
+        BotCommand(command="start", description="Open store & buy packages"),
+        BotCommand(command="menu", description="Show product menu"),
+        BotCommand(command="orders", description="Check your recent orders"),
+        BotCommand(command="help", description="Payment & delivery guide"),
         BotCommand(command="cancel", description="Cancel current action"),
     ]
     admin_commands = [
-        BotCommand(command="start", description="Open store menu & buy"),
-        BotCommand(command="admin", description="Admin panel & stats"),
+        BotCommand(command="admin", description="Open Admin Panel & stats"),
+        BotCommand(command="commands", description="Admin Command Sheet"),
         BotCommand(command="send", description="Upload & send file to approved Order IDs"),
         BotCommand(command="approved", description="List approved Order IDs"),
         BotCommand(command="approve", description="Manually approve an Order ID"),
-        BotCommand(command="maintenance", description="Toggle or edit server maintenance mode"),
+        BotCommand(command="maintenance", description="Server maintenance ON/OFF & message"),
         BotCommand(command="addtx", description="Log bank UTR manually"),
-        BotCommand(command="products", description="View active products"),
+        BotCommand(command="products", description="View active products & prices"),
+        BotCommand(command="start", description="Open store menu"),
+        BotCommand(command="menu", description="Show product menu"),
+        BotCommand(command="orders", description="View orders"),
         BotCommand(command="cancel", description="Cancel current action"),
     ]
 
+    for scope in (BotCommandScopeDefault(), BotCommandScopeAllPrivateChats()):
+        try:
+            await bot.set_my_commands(user_commands, scope=scope)
+        except Exception:
+            logger.warning("Failed setting user bot commands for scope %s", scope, exc_info=True)
+
     try:
-        await bot.set_my_commands(user_commands, scope=BotCommandScopeDefault())
+        await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
     except Exception:
-        logger.warning("Failed setting default bot commands", exc_info=True)
+        logger.warning("Failed setting default chat menu button", exc_info=True)
 
     for admin_id in settings.admin_ids:
         try:
             await bot.set_my_commands(admin_commands, scope=BotCommandScopeChat(chat_id=admin_id))
+            await bot.set_chat_menu_button(chat_id=admin_id, menu_button=MenuButtonCommands())
         except Exception:
-            logger.warning("Failed setting admin commands for chat %s", admin_id, exc_info=True)
+            logger.warning("Failed setting admin commands/menu for chat %s", admin_id, exc_info=True)
 
 
 async def main() -> None:
