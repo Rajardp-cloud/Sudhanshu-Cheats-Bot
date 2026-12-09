@@ -16,5 +16,23 @@
     "delivery_type": "text",
     "delivery_content": "Thank you for purchasing the Course!\n\n Send Your Order Number To @ItsSudhanshuSingh",
     "active": true
+  },
+  {
+    "id": "loader_1m",
+    "name": "Loader (1 Month)",
+    "price": 199,
+    "description": "Loader 1 Month validity. Payment approve hone ke baad Admin aapke Order ID par file send karenge.",
+    "delivery_type": "manual",
+    "delivery_content": "",
+    "active": true
+  },
+  {
+    "id": "lua_pack_1m",
+    "name": "Lua Pack File (1 Month)",
+    "price": 99,
+    "description": "Lua Pack File 1 Month validity. Payment approve hone ke baad Admin aapke Order ID par file send karenge.",
+    "delivery_type": "manual",
+    "delivery_content": "",
+    "active": true
   }
 ]

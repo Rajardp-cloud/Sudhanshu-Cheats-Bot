@@ -9,6 +9,12 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
 
+DEFAULT_MAINTENANCE_MESSAGE = (
+    "🚧 Server abhi maintenance mein hai.\n"
+    "Kripya thodi der baad dubara try karein. Issue resolve hote hi aapko update mil jayega."
+)
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -89,6 +95,24 @@ class Database:
                     raw_text TEXT NOT NULL,
                     matched_order_id TEXT,
                     received_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS order_deliveries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id TEXT NOT NULL,
+                    admin_id INTEGER NOT NULL,
+                    media_type TEXT NOT NULL,
+                    file_id TEXT,
+                    file_name TEXT,
+                    text_content TEXT,
+                    delivered_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_deliveries_order ON order_deliveries(order_id);
+
+                CREATE TABLE IF NOT EXISTS bot_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
                 );
                 """
             )
@@ -368,3 +392,69 @@ class Database:
                 "revenue": float(revenue),
                 "tx_count": int(tx_count),
             }
+
+    def list_approved_orders(self, limit: int = 20) -> List[tuple[Order, int]]:
+        """Return recent approved (verified) orders along with how many manual deliveries were sent."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT o.*, COUNT(d.id) AS delivery_count
+                FROM orders o
+                LEFT JOIN order_deliveries d ON d.order_id = o.order_id
+                WHERE o.status = 'verified'
+                GROUP BY o.order_id
+                ORDER BY o.updated_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [(self._row_to_order(r), int(r["delivery_count"])) for r in rows]
+
+    def record_order_delivery(
+        self,
+        order_id: str,
+        admin_id: int,
+        media_type: str,
+        file_id: Optional[str] = None,
+        file_name: Optional[str] = None,
+        text_content: Optional[str] = None,
+    ) -> None:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO order_deliveries (
+                    order_id, admin_id, media_type, file_id, file_name, text_content, delivered_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (order_id, admin_id, media_type, file_id, file_name, text_content, now),
+            )
+
+    def get_setting(self, key: str, default: str = "") -> str:
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM bot_settings WHERE key = ?", (key,)).fetchone()
+            return str(row["value"]) if row else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO bot_settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, value),
+            )
+
+    def is_maintenance_enabled(self) -> bool:
+        return self.get_setting("maintenance_enabled", "0") == "1"
+
+    def get_maintenance_message(self) -> str:
+        msg = self.get_setting("maintenance_message", "").strip()
+        return msg or DEFAULT_MAINTENANCE_MESSAGE
+
+    def set_maintenance(self, enabled: bool, message: Optional[str] = None) -> None:
+        self.set_setting("maintenance_enabled", "1" if enabled else "0")
+        if message is not None:
+            cleaned = message.strip()
+            if cleaned:
+                self.set_setting("maintenance_message", cleaned)

@@ -55,7 +55,13 @@ def create_webhook_app(bot: Bot, db: Database, settings: Settings) -> web.Applic
     app = web.Application()
 
     async def health(_request: web.Request) -> web.Response:
-        return web.json_response({"status": "ok", "store": settings.store_name})
+        return web.json_response(
+            {
+                "status": "ok",
+                "store": settings.store_name,
+                "maintenance": db.is_maintenance_enabled(),
+            }
+        )
 
     async def handle_payment_webhook(request: web.Request) -> web.Response:
         payload = await _parse_payload(request)
